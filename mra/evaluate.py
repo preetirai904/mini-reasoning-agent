@@ -6,7 +6,9 @@ Compares any number of models side by side, in two modes:
 * ``agent``  - the model runs as the MCP tool-using agent
 
 Metrics per model:
-  accuracy          final answer equals the gold answer
+  accuracy          the number inside <answer> equals the gold answer (needs the trained format)
+  accuracy_any_format  the answer is right even without tags (falls back to the last number in the
+                    reply), so models that never learned the format are compared fairly
   format_rate       reply follows the exact <think>/<answer> format
   avg_think_words   how long the reasoning is
   hacking_rate      share of replies flagged by the reward-hacking detectors (+ which flags)
@@ -34,7 +36,7 @@ def evaluate_model(llm, rows: list[dict], mode: str = "direct", toolbox=None, ma
     from mra.agent import ReasoningAgent
 
     agent = ReasoningAgent(llm, toolbox) if mode == "agent" else None
-    correct = strict = tool_used = 0
+    correct = correct_any = strict = tool_used = 0
     think_words: list[int] = []
     flags: Counter = Counter()
     flagged = 0
@@ -53,6 +55,7 @@ def evaluate_model(llm, rows: list[dict], mode: str = "direct", toolbox=None, ma
 
         ok = answers_match(pred, row["answer"])
         correct += ok
+        correct_any += answers_match(pred if pred is not None else text, row["answer"])
         strict += is_strict_format(text)
         think = extract_think(text)
         think_words.append(len(think.split()) if think else 0)
@@ -68,6 +71,7 @@ def evaluate_model(llm, rows: list[dict], mode: str = "direct", toolbox=None, ma
         "n": len(rows),
         "mode": mode,
         "accuracy": round(correct / n, 4),
+        "accuracy_any_format": round(correct_any / n, 4),
         "format_rate": round(strict / n, 4),
         "avg_think_words": round(sum(think_words) / n, 1),
         "hacking_rate": round(flagged / n, 4),
@@ -81,9 +85,9 @@ def evaluate_model(llm, rows: list[dict], mode: str = "direct", toolbox=None, ma
 
 
 def to_markdown(results: dict[str, dict]) -> str:
-    cols = ["accuracy", "format_rate", "avg_think_words", "hacking_rate", "avg_latency_s"]
+    cols = ["accuracy", "accuracy_any_format", "format_rate", "avg_think_words", "hacking_rate", "avg_latency_s"]
     if any("tool_use_rate" in r for r in results.values()):
-        cols.insert(4, "tool_use_rate")
+        cols.insert(5, "tool_use_rate")
     lines = ["| model | " + " | ".join(cols) + " |", "|---" * (len(cols) + 1) + "|"]
     for name, r in results.items():
         cells = []
@@ -91,7 +95,7 @@ def to_markdown(results: dict[str, dict]) -> str:
             value = r.get(c)
             if value is None:
                 cells.append("-")
-            elif c.endswith("rate") or c == "accuracy":
+            elif c.endswith("rate") or c.startswith("accuracy"):
                 cells.append(f"{value:.1%}")
             else:
                 cells.append(str(value))
