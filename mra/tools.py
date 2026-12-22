@@ -12,6 +12,7 @@ import math
 import operator
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -78,7 +79,7 @@ MAX_OUTPUT = 2000
 def _limit_resources():  # runs in the child process before the code starts (POSIX only)
     import resource
 
-    resource.setrlimit(resource.RLIMIT_CPU, (TIMEOUT_S, TIMEOUT_S))
+    resource.setrlimit(resource.RLIMIT_CPU, (TIMEOUT_S + 1, TIMEOUT_S + 1))  # wall-clock timeout fires first
     resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
     resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))      # cannot write files
     resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))     # cannot fork-bomb
@@ -100,7 +101,21 @@ def python_exec(code: str) -> str:
             )
         except subprocess.TimeoutExpired:
             return f"Error: timed out after {TIMEOUT_S}s"
-    out = (proc.stdout or "") + (f"\nError: {proc.stderr.strip().splitlines()[-1]}" if proc.returncode else "")
+    return _format_result(proc)
+
+
+_CPU_KILL_SIGNALS = {s for s in (getattr(signal, "SIGXCPU", None), getattr(signal, "SIGKILL", None)) if s}
+
+
+def _format_result(proc: subprocess.CompletedProcess) -> str:
+    if proc.returncode < 0:  # killed by a signal, e.g. the CPU-time limit
+        if -proc.returncode in _CPU_KILL_SIGNALS:
+            return f"Error: timed out after {TIMEOUT_S}s (CPU limit)"
+        return f"Error: process killed by signal {-proc.returncode}"
+    out = proc.stdout or ""
+    if proc.returncode:
+        err = (proc.stderr or "").strip().splitlines()
+        out += f"\nError: {err[-1] if err else f'exit code {proc.returncode}'}"
     out = out.strip() or "(no output - use print() to show results)"
     return out[:MAX_OUTPUT]
 
