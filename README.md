@@ -91,7 +91,7 @@ mini-reasoning-agent/
 │   └── evaluate.py      # Part 3: base vs trained evaluation harness
 ├── notebooks/train_grpo_colab.ipynb   # click-through training on a free GPU
 ├── data/sample_math.jsonl             # 30 hand-checked word problems
-└── tests/                             # 31 tests, including a CPU GRPO smoke test
+└── tests/                             # 34 tests, including a CPU GRPO smoke test
 ```
 
 ## 🚀 Quick start
@@ -139,7 +139,7 @@ The server speaks MCP over stdio, so other MCP-compatible apps can use the same 
 pip install -e ".[dev]" && pytest -v
 ```
 
-31 tests cover answer parsing, every reward function, all six reward-hacking detectors, sandbox escapes (file, network and process access, dunder tricks, infinite loops, memory bombs), a full agent run over a **real MCP server** with self-correction, the evaluation harness, and an end-to-end **GRPO training run** on a tiny random model on CPU.
+34 tests cover answer parsing, every reward function, all six reward-hacking detectors, sandbox escapes (file, network and process access, dunder tricks, infinite loops, memory bombs), a full agent run over a **real MCP server** with self-correction, the evaluation harness, and an end-to-end **GRPO training run** on a tiny random model on CPU.
 
 ## ⚠️ Honest limitations
 
