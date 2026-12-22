@@ -27,6 +27,27 @@ from mra.rewards import ALL_REWARDS
 DEFAULT_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 
 
+def gpu_supports_bf16(compute_capability_major: int) -> bool:
+    """Native bfloat16 needs an Ampere-or-newer GPU (compute capability >= 8, e.g. A100, L4).
+
+    torch.cuda.is_bf16_supported() also returns True on older GPUs such as the free Colab T4
+    (7.5), where bf16 is only emulated: slow, and some fused kernels reject it outright.
+    """
+    return compute_capability_major >= 8
+
+
+def _use_fp32_matmul_fallback() -> None:
+    """On pre-Ampere GPUs, stop TRL's chunked log-prob kernel from requesting fp16/bf16 matmuls
+    with an fp32 output (unsupported there); it then falls back to plain fp32 matmuls."""
+    try:
+        import trl.kernels.chunked_logprob as chunked
+
+        if hasattr(chunked, "_MM_OUT_DTYPE"):
+            chunked._MM_OUT_DTYPE = False
+    except ImportError:
+        pass
+
+
 def build_config(args: argparse.Namespace, has_gpu: bool, bf16_ok: bool):
     from trl import GRPOConfig
 
@@ -81,7 +102,9 @@ def main(argv: list[str] | None = None) -> None:
     from trl import GRPOTrainer
 
     has_gpu = torch.cuda.is_available()
-    bf16_ok = has_gpu and torch.cuda.is_bf16_supported()
+    bf16_ok = gpu_supports_bf16(torch.cuda.get_device_capability()[0] if has_gpu else 0)
+    if has_gpu and not bf16_ok:
+        _use_fp32_matmul_fallback()
     dtype = torch.bfloat16 if bf16_ok else (torch.float16 if has_gpu else torch.float32)
 
     tokenizer = AutoTokenizer.from_pretrained(args.model)
