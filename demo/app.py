@@ -95,7 +95,7 @@ with sandbox:
     st.session_state.setdefault("sb_code", next(iter(SNIPPETS.values())))
     st.selectbox("Example", list(SNIPPETS), key="sb_example",
                  on_change=lambda: st.session_state.update(sb_code=SNIPPETS[st.session_state.sb_example]))
-    code = st.text_area("Python code", height=120, key="sb_code")
+    code = st.text_area("Python code", height=120, key="sb_code", disabled=True)  # examples only
     if st.button("▶ Run in sandbox", key="sb_run"):
         with st.spinner("Running..."):
             result = python_exec(code)
