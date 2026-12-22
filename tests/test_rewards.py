@@ -58,3 +58,10 @@ def test_correct_answer_always_beats_hacked_answer():
         return sum(fn(None, [text], answer=["159"])[0] for fn in ALL_REWARDS)
 
     assert total(GOOD) > total(hacked) > total(WRONG)
+
+
+def test_bf16_only_on_ampere_or_newer():
+    from mra.train_grpo import gpu_supports_bf16
+
+    assert not gpu_supports_bf16(7)   # T4 (free Colab): emulated bf16 -> use fp16
+    assert gpu_supports_bf16(8)       # A100 / L4
