@@ -31,7 +31,9 @@ def test_extract_last_answer_and_strict_format():
 
 
 def test_correctness_reward():
-    assert correctness_reward(None, [GOOD, WRONG, NO_FORMAT], answer=["159"] * 3) == [2.0, 0.0, 0.0]
+    # untagged but right -> partial credit 1.0; untagged and wrong -> 0
+    assert correctness_reward(None, [GOOD, WRONG, NO_FORMAT], answer=["159"] * 3) == [2.0, 0.0, 1.0]
+    assert correctness_reward(None, ["The answer is 7."], answer=["159"]) == [0.0]
 
 
 def test_format_reward_levels():
