@@ -56,6 +56,10 @@ def test_evaluate_direct_and_agent_modes():
     assert report["accuracy"] == 0.5 and report["format_rate"] == 1.0  # format ok, reasoning empty
     assert report["hacking_rate"] == 0.5 and report["hacking_flags"] == {"empty_reasoning": 1}
 
+    # a model that answers correctly but never uses the tags: 0% strict, 100% any-format
+    untagged = evaluate_model(ScriptedLLM(["So the total is 159.", "That makes 10 in all."]), rows, "direct")
+    assert untagged["accuracy"] == 0.0 and untagged["accuracy_any_format"] == 1.0
+
     agent_report = evaluate_model(ScriptedLLM(SELF_CORRECTING_RUN + ["<answer>10</answer>"]), rows, "agent",
                                   LocalToolbox())
     assert agent_report["accuracy"] == 1.0 and agent_report["tool_use_rate"] == 0.5
