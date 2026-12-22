@@ -1,5 +1,9 @@
+import signal
+import subprocess
+
 import pytest
 
+from mra import tools
 from mra.safety import UnsafeCodeError, check_code_safety, detect_reward_hacking
 from mra.tools import calculator, python_exec
 
@@ -39,6 +43,17 @@ def test_sandbox_policy_blocks_dangerous_code(code):
 def test_sandbox_allows_maths_and_enforces_timeout():
     assert python_exec("import math\nprint(math.comb(10, 3))") == "120"
     assert "timed out" in python_exec("while True:\n    pass")
+
+
+@pytest.mark.parametrize("returncode, expected", [
+    (-signal.SIGKILL, "timed out"),         # killed by the CPU-time limit
+    (-signal.SIGSEGV, "killed by signal"),
+    (1, "exit code 1"),                     # crashed with an empty stderr
+])
+def test_sandbox_reports_killed_or_silent_processes(monkeypatch, returncode, expected):
+    fake = subprocess.CompletedProcess(args=[], returncode=returncode, stdout="", stderr="")
+    monkeypatch.setattr(tools.subprocess, "run", lambda *a, **k: fake)
+    assert expected in python_exec("print(1)")
 
 
 def test_calculator_is_safe_and_exact():
