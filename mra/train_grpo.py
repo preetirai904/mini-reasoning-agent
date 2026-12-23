@@ -62,7 +62,7 @@ def build_config(args: argparse.Namespace, has_gpu: bool, bf16_ok: bool):
         beta=args.beta,
         temperature=0.9,
         logging_steps=1,
-        save_steps=max(args.max_steps // 2, 1),
+        save_steps=args.save_steps or max(args.max_steps // 2, 1),
         save_total_limit=2,
         report_to="none",
         seed=args.seed,
@@ -80,6 +80,12 @@ def build_config(args: argparse.Namespace, has_gpu: bool, bf16_ok: bool):
     return GRPOConfig(**{k: v for k, v in wanted.items() if k in valid})
 
 
+def latest_checkpoint(output_dir: str) -> str | None:
+    """Return the newest checkpoint-N folder in output_dir, or None (used to resume interrupted runs)."""
+    ckpts = [d for d in Path(output_dir).glob("checkpoint-*") if d.is_dir() and d.name.split("-")[-1].isdigit()]
+    return str(max(ckpts, key=lambda d: int(d.name.split("-")[-1]))) if ckpts else None
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="GRPO / RLVR reasoning training")
     p.add_argument("--model", default=DEFAULT_MODEL, help="HF model id or local path")
@@ -95,6 +101,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--beta", type=float, default=0.04, help="KL penalty to the reference model")
     p.add_argument("--lora-r", type=int, default=16, help="0 = full fine-tuning instead of LoRA")
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--save-steps", type=int, default=None,
+                   help="checkpoint every N steps (default: half the run). Point --output-dir at Google Drive "
+                        "and a disconnected Colab run resumes from the last checkpoint when you run it again.")
     args = p.parse_args(argv)
 
     import torch
@@ -129,7 +138,10 @@ def main(argv: list[str] | None = None) -> None:
         processing_class=tokenizer,
         peft_config=peft_config,
     )
-    trainer.train()
+    resume = latest_checkpoint(args.output_dir)
+    if resume:
+        print(f"Resuming from {resume}")
+    trainer.train(resume_from_checkpoint=resume)
 
     final_dir = Path(args.output_dir) / "final"
     trained = trainer.model
