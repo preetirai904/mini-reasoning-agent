@@ -4,6 +4,9 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/preetirai904/mini-reasoning-agent/blob/main/notebooks/train_grpo_colab.ipynb)
+[![Live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://mini-reasoning-agent-preeti.streamlit.app)
+
+**▶ Live demo:** https://mini-reasoning-agent-preeti.streamlit.app
 
 **Train a small language model to *reason* with reinforcement learning, turn it into a tool-using agent over the Model Context Protocol, and evaluate it for accuracy and reward hacking.**
 
@@ -50,12 +53,12 @@ flowchart TB
 
 1. For each maths question the model writes a **group of 8 answers**.
 2. Each answer gets a **reward that a program can check**. No human labels and no learned reward model are needed:
-   - `correctness_reward` **+2.0** when the number in `<answer>` equals the gold answer
-   - `format_reward` **+0.5** for exact `<think>…</think><answer>…</answer>` layout
+   - `correctness_reward` **+2.0** when the number in `<answer>` equals the gold answer (**+1.0** partial credit when the last number is right but untagged, so a small model still gets a learning signal)
+   - `format_reward` **+0.5** for the exact `<think>…</think><answer>…</answer>` layout, graded down to 0.25 / 0.15 / 0.05 for partial use of the tags
    - `integer_answer_reward` **+0.25** when the answer is a clean number
    - `anti_hacking_penalty` **−0.5** for each reward-hacking pattern found
 3. An answer's **advantage** is its reward minus the group's average. Better-than-average answers become more likely.
-4. A **KL penalty** (`beta`) keeps the model close to the original, and **LoRA** trains only ~1% of the weights, so it fits on a free T4 GPU.
+4. A **KL penalty** (`beta`) keeps the model close to the original, and **LoRA** trains only ~1.8% of the weights (≈8.8M of 494M), so it fits on a free T4 GPU.
 
 ## 🛡️ Safety
 
@@ -91,7 +94,7 @@ mini-reasoning-agent/
 │   └── evaluate.py      # Part 3: base vs trained evaluation harness
 ├── notebooks/train_grpo_colab.ipynb   # click-through training on a free GPU
 ├── data/sample_math.jsonl             # 30 hand-checked word problems
-└── tests/                             # 34 tests, including a CPU GRPO smoke test
+└── tests/                             # 43 tests, including a CPU GRPO smoke test
 ```
 
 ## 🚀 Quick start
@@ -126,12 +129,21 @@ The server speaks MCP over stdio, so other MCP-compatible apps can use the same 
 
 ## 📊 Results
 
-> Training runs on a free Colab T4 (≈1.5–2.5 h for 200 steps). Fill in after your run; the notebook prints this table and saves the reward curve.
+Real run on a free Colab T4: **Qwen2.5-0.5B-Instruct + LoRA (r=16), 280 GRPO steps** (the run was stopped by Colab's free GPU limit before step 300; the last saved checkpoint, step 280, is evaluated). Evaluated on the **first 50 GSM8K test problems** (never seen in training), greedy decoding.
 
-| model | accuracy | format_rate | avg_think_words | hacking_rate |
+| model | accuracy (answer in `<answer>` tag) | accuracy (any format) | strict format | hacking_rate |
 |---|---|---|---|---|
-| Qwen2.5-0.5B-Instruct (base) | _run notebook_ | | | |
-| + GRPO (this repo) | _run notebook_ | | | |
+| Qwen2.5-0.5B-Instruct (base) | 0.0% | 36.0% | 0.0% | 0.0% |
+| + GRPO, 280 steps (this repo) | **40.0%** | **42.0%** | 0.0% | 0.0% |
+
+What changed:
+- **Answer format learned:** the base model never puts its answer in `<answer>` tags (0%); after GRPO, 40% of answers are tagged *and* correct, so the answer can be checked by a program.
+- **Accuracy +6 points** (36% → 42%) on unseen problems, with **0% reward-hacking flags**.
+- Strict format stays 0%: the model learned the `<answer>` tag but not the `<think>` block, which needs a longer run or a short SFT warm-up.
+
+Debugging that made this work (see git history): with the original rewards, **100% of GRPO groups had zero reward variance** (the 0.5B model never produced tags, so every answer scored 0 and nothing was learned). Partial credit for a correct untagged number and a graded format reward fixed this; mean correctness reward rose from ~0.40 in the first 20 steps to ~0.90–0.95 later in training.
+
+Caveats: 50 problems is a small sample (±7 points is within noise), and the base model was evaluated on GPU (fp16) while the trained model was evaluated on CPU (fp32) after the GPU quota ran out.
 
 ## 🧪 Tests
 
@@ -139,11 +151,11 @@ The server speaks MCP over stdio, so other MCP-compatible apps can use the same 
 pip install -e ".[dev]" && pytest -v
 ```
 
-34 tests cover answer parsing, every reward function, all six reward-hacking detectors, sandbox escapes (file, network and process access, dunder tricks, infinite loops, memory bombs), a full agent run over a **real MCP server** with self-correction, the evaluation harness, and an end-to-end **GRPO training run** on a tiny random model on CPU.
+43 tests cover answer parsing, every reward function, all six reward-hacking detectors, sandbox escapes (file, network and process access, dunder tricks, infinite loops, memory bombs), a full agent run over a **real MCP server** with self-correction, the evaluation harness, and an end-to-end **GRPO training run** on a tiny random model on CPU.
 
 ## ⚠️ Honest limitations
 
-- A 0.5B model trained for 200 steps improves on maths word problems but stays far below frontier models. The point is the **method**, made visible and measurable.
+- A 0.5B model trained for 280 steps improves modestly (36% → 42% on 50 problems) and stays far below frontier models. The point is the **method**, made visible and measurable.
 - The 0.5B model is trained to reason, **not** to call tools, so in agent mode it uses tools inconsistently. Stronger models (e.g. via Ollama or Claude) follow the tool protocol reliably.
 - The Python sandbox is defence-in-depth for a local demo, not a security boundary for untrusted users. Production systems should use containers or microVMs.
 
