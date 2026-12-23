@@ -39,6 +39,7 @@ def test_correctness_reward():
 def test_format_reward_levels():
     loose = "<think>short</think> text <answer>159</answer>"
     assert format_reward(None, [GOOD, loose, NO_FORMAT]) == [0.5, 0.25, 0.0]
+    assert format_reward(None, ["so 159 <answer>159</answer>", "<think>x</think> 159"]) == [0.15, 0.05]
 
 
 def test_rewards_accept_chat_style_completions():
@@ -67,3 +68,12 @@ def test_bf16_only_on_ampere_or_newer():
 
     assert not gpu_supports_bf16(7)   # T4 (free Colab): emulated bf16 -> use fp16
     assert gpu_supports_bf16(8)       # A100 / L4
+
+
+def test_latest_checkpoint_picks_highest_step(tmp_path):
+    from mra.train_grpo import latest_checkpoint
+
+    assert latest_checkpoint(str(tmp_path)) is None
+    for n in (5, 20, 10):
+        (tmp_path / f"checkpoint-{n}").mkdir()
+    assert latest_checkpoint(str(tmp_path)).endswith("checkpoint-20")
