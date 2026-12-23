@@ -40,14 +40,23 @@ def correctness_reward(prompts, completions, answer, **kwargs) -> list[float]:
 
 
 def format_reward(prompts, completions, **kwargs) -> list[float]:
-    """+0.5 for the exact <think>…</think><answer>…</answer> layout, +0.25 if both tags merely appear."""
+    """Graded format reward, so a small model gets a signal before it masters the full layout.
+
+    0.5 exact <think>…</think><answer>…</answer> layout, 0.25 both tags anywhere,
+    0.15 only an <answer> tag, 0.05 only a <think> block, else 0.
+    """
     out = []
     for completion in completions:
         text = completion_text(completion)
+        has_think, has_answer = extract_think(text) is not None, extract_answer(text) is not None
         if is_strict_format(text):
             out.append(0.5)
-        elif extract_think(text) is not None and extract_answer(text) is not None:
+        elif has_think and has_answer:
             out.append(0.25)
+        elif has_answer:
+            out.append(0.15)
+        elif has_think:
+            out.append(0.05)
         else:
             out.append(0.0)
     return out
